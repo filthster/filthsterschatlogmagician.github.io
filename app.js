@@ -50,7 +50,7 @@ if(/^Faction Members (?:Online|On-Duty):/i.test(text))return 'white';
 if(/^.+? Member .+?\(\/togf\)/i.test(text))return 'factionMember';
 if(/^Info:/i.test(text))return 'infoNotice';
 if(/^Make sure to always use a realistic name|^will result in a ban\./i.test(text))return 'death';
-if(/\bsays\s*(?:\(phone\)|\[phone\])(?:\s|:|$)/i.test(text))return 'phone';
+if(/\bsays\s*(?:\(\s*(?:phone|loud\s*speaker)\s*\)|\[\s*(?:phone|loud\s*speaker)\s*\])(?:\s|:|$)/i.test(text))return 'phone';
 if(/^\(Car\)\s+.+?\s+whispers\s*:/i.test(text))return 'carWhisper';
 if(/^.+?\s+whispers\s*:|^\/whisper\b/i.test(text))return 'whisper';
 if(/\[Megaphone\]|^\/m\s/i.test(text))return 'megaphone';
@@ -104,6 +104,16 @@ if(line.type==='lower')return own?$('low').value:base;
 return base;
 }
 function styledSegments(line,color){
+ // Matching call participants keep their automatic phone color even when a
+ // copied chatlog contains a grey GTA color code. Actions are split beforehand.
+ if(line.type==='phone'){
+  const clean=line.text.replace(/\{[0-9a-f]{6}\}/gi,'');
+  const speaker=line.text.replace(/\{[0-9a-f]{6}\}/gi,'').replace(/^\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/,'').match(/^(.+?)\s+says(?=\s|\(|\[|:)/i);
+  const normalize=v=>v.trim().replace(/_/g,' ').replace(/\s+/g,' ').toLowerCase();
+  const partner=normalize($('phonePartner').value);
+  if(speaker&&partner&&normalize(speaker[1])===partner)return [{text:clean,color:$('phone').value}];
+  if(color===$('phone').value)return [{text:clean,color}];
+ }
  // Explicit GTA color codes always take priority over automatic formatting.
  if(/\{[0-9a-f]{6}\}/i.test(line.text))return segments(line.text,color);
  if(line.type==='alert'){
