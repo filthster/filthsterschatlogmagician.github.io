@@ -19,11 +19,20 @@ function status(s){$('status').textContent=s}
 function load(s){s={...s,font:s.font==='SAMPBitmap'?'SAMP':s.font};$('textBackdrop').checked=!!s.textBackdrop;if(s.textBelowImage===undefined)$('textBelowImage').checked=false;$('phonePartner').value=s.phonePartner||'';$('censorMode').value=s.censorMode||'black';for(const id of ids)if(s[id]!==undefined){if($(id).type==='checkbox')$(id).checked=!!s[id];else $(id).value=s[id]}}
 function rpFirstParts(text){
  const clean=text.replace(/^\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/,'');
- const quoted=clean.match(/^\*(?!\*)\s*(.+?)\s+["“]([\s\S]+)["”]\s*$/);
- if(quoted)return {action:quoted[1].trim().replace(/\*$/, '').trim(),speech:' '+quoted[2]};
- return null;
+ if(!/^\*(?!\*)/.test(clean))return null;
+ const body=clean.replace(/^\*\s*/,''),re=/"([^"\r\n]+)"|“([^”\r\n]+)”/g;
+ const parts=[];let last=0,match;
+ while((match=re.exec(body))){
+  if(match.index>last)parts.push({action:true,text:body.slice(last,match.index)});
+  parts.push({action:false,text:match[1]??match[2]});last=re.lastIndex;
+ }
+ if(!last)return null;
+ if(last<body.length)parts.push({action:true,text:body.slice(last)});
+ return {action:(parts.find(p=>p.action)?.text||'').trim().replace(/\*$/, '').trim(),speech:' '+parts.filter(p=>!p.action).map(p=>p.text).join(' '),parts};
 }
 function classify(text){
+ if(/^You are not masked anymore[.!]?\s*$|^You locked the property door[.!]?\s*$/i.test(text))return 'death';
+ if(/^You found \$[\d,]+ in the cashbox[.!]?\s*$|^.+?:\s*Press Y to open store[.!]?\s*$/i.test(text))return 'white';
  if(/^(?:\([^\r\n)]*\)\s*)?Message from\b/i.test(text))return 'messageFrom';
  if(/^(?:\([^\r\n)]*\)\s*)?Message sent to\b/i.test(text))return 'messageSent';
  if(/^(?:You have picked up the call|Your call has been picked up)\.\s*$/i.test(text))return 'callPickup';
@@ -104,6 +113,21 @@ if(line.type==='lower')return own?$('low').value:base;
 return base;
 }
 function styledSegments(line,color){
+ {
+ const notice=line.text.match(/^(\[\d{1,2}:\d{2}(?::\d{2})?\]\s*)?(.+)$/);
+ const stamp=notice?.[1]||'',body=notice?.[2]||line.text;
+ const store=body.match(/^(.+?:)(\s*Press )(Y)( to open store[.!]?\s*)$/i);
+ if(store)return [{text:stamp,color:$('white').value},{text:store[1],color:$('information').value},{text:store[2],color:$('white').value},{text:store[3],color:$('important').value},{text:store[4],color:$('white').value}];
+ const cashbox=body.match(/^(You found )(\$[\d,]+)( in the cashbox[.!]?\s*)$/i);
+ if(cashbox)return [{text:stamp+cashbox[1],color:$('white').value},{text:cashbox[2],color:$('success').value},{text:cashbox[3],color:$('white').value}];
+ const unlocked=body.match(/^(\[SUCCESS\])(\s*You have unlocked\b.*)$/i);
+ if(unlocked)return [{text:stamp,color:$('white').value},{text:unlocked[1],color:$('success').value},{text:unlocked[2],color:$('white').value}];
+ if(line.type==='information'&&/\/pattributes\b|\/stashinfo\b/i.test(body)){
+  const parts=body.split(/(\[INFO\]|\/pattributes\b|\/stashinfo\b)/gi);
+  return [{text:stamp,color:$('white').value},...parts.map(text=>({text,color:/^\[INFO\]$/i.test(text)?$('information').value:/^\/(?:pattributes|stashinfo)$/i.test(text)?$('important').value:$('white').value}))];
+ }
+
+ }
  // Matching call participants keep their automatic phone color even when a
  // copied chatlog contains a grey GTA color code. Actions are split beforehand.
  if(line.type==='phone'){
@@ -149,7 +173,7 @@ function inlineActionSegments(line,color){
   if(marker){const out=[];if(marker[1])out.push({text:marker[1],color:$('white').value});out.push({text:marker[2],color:$('alert').value});out.push(...inlineActionSegments({...line,type:'speech',text:line.text.slice(marker[0].length)},$('white').value));return out;}
  }
  const leading=rpFirstParts(line.text);
- if(leading){const out=[],stamp=line.text.match(/^\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/);if(stamp)out.push({text:stamp[0],color});out.push(...segments('* '+leading.action,$('action').value));out.push(...inlineActionSegments({...line,text:leading.speech},color));return out;}
+ if(leading){const out=[],stamp=line.text.match(/^\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/);if(stamp)out.push({text:stamp[0],color});out.push(...segments('* ',$('action').value));for(const part of leading.parts)out.push(...segments(part.text,part.action?$('action').value:color));return out;}
 
  if(!['speech','low','lower','phone','shout','whisper','carWhisper'].includes(line.type))return styledSegments(line,color);
  const re=/(?<!\*)\*([^*]+?)\*(?!\*)/g,out=[];let last=0,match;

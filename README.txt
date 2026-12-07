@@ -1,1 +1,1 @@
-Replace app.js and index.html in your GitHub Pages repository, then refresh with Ctrl+Shift+R. Matching phone/loudspeaker callers now stay yellow even with embedded grey color codes.
+Replace app.js and index.html, then refresh Ctrl+Shift+R. RP quotation parsing supports trailing action, multiple quoted speech sections, straight and curly quotes.
