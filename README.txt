@@ -1,1 +1,1 @@
-Replace app.js and index.html, then refresh Ctrl+Shift+R. RP quotation parsing supports trailing action, multiple quoted speech sections, straight and curly quotes.
+Replace app.js and index.html, then refresh Ctrl+Shift+R. Put /words/ between slashes for italics. Slashes are hidden in exports.

@@ -190,12 +190,21 @@ function redactSegments(parts,initial=false){
  return out;
 }
 const sampGlyphCache=new Map();
-function chatTextWidth(c,text){return c.measureText(text).width}
+function italicSegments(parts){
+ const out=[];
+ for(const part of parts){
+  const re=/(?<![\w/:])\/([^/\r\n]*?\S)\/(?![\w/])/g;let last=0,m;
+  while((m=re.exec(part.text))){if(m.index>last)out.push({...part,text:part.text.slice(last,m.index)});out.push({...part,text:m[1],italic:true});last=re.lastIndex;}
+  if(last<part.text.length)out.push({...part,text:part.text.slice(last)});
+ }
+ return out;
+}
+function chatTextWidth(c,text,italic=false){const original=c.font;if(italic)c.font='italic '+original;const width=c.measureText(text).width;c.font=original;return width}
 function paintSampText(c,seg,x,y,size){
  const edge=c.lineWidth?Math.max(1,Math.round(c.lineWidth/2)):0,pad=edge+2,key=JSON.stringify([c.font,seg.text,seg.color,edge,$('font').value]);
  let glyph=sampGlyphCache.get(key);
  if(!glyph){
-  const mask=document.createElement('canvas');mask.width=Math.max(1,Math.ceil(c.measureText(seg.text).width)+pad*2);mask.height=Math.ceil(size*1.6)+pad*2;
+  const mask=document.createElement('canvas');mask.width=Math.max(1,Math.ceil(c.measureText(seg.text).width)+(seg.italic?Math.ceil(size*0.4):0)+pad*2);mask.height=Math.ceil(size*1.6)+pad*2;
   const m=mask.getContext('2d');m.font=c.font;m.textBaseline='top';m.fillStyle='#fff';m.fillText(seg.text,pad,pad);
   const pixels=m.getImageData(0,0,mask.width,mask.height);
   for(let i=3;i<pixels.data.length;i+=4){const alpha=sampEdgeAlpha(pixels.data[i]);pixels.data[i]=$('font').value==='SAMP'?sampHeavyAlpha(alpha):alpha;}
@@ -211,7 +220,7 @@ function sampHeavyAlpha(alpha){return alpha===0?0:Math.round(255*Math.pow(alpha/
 function sampEdgeAlpha(alpha){return Math.round(Math.max(0,Math.min(1,(alpha-25)/210))*255)}
 function paintLineBackdrop(c,row,x,y,size){
  if(!row.length)return;
- const width=Math.max(...row.map(seg=>seg.x+chatTextWidth(c,seg.text)));
+ const width=Math.max(...row.map(seg=>seg.x+chatTextWidth(c,seg.text,seg.italic)));
  if(!width)return;
  c.save();c.fillStyle='#000';c.fillRect(Math.floor(x)-3,Math.floor(y)-1,Math.ceil(width)+6,Math.ceil(size)+3);c.restore();
 }
@@ -220,6 +229,10 @@ function sampDisplayColor(color){
  return '#'+color.slice(1).match(/../g).map(part=>Math.round(parseInt(part,16)*0.94).toString(16).padStart(2,'0')).join('');
 }
 function paintChatSegment(c,seg,x,y,size){
+ c.save();if(seg.italic)c.font='italic '+c.font;
+ try{paintChatSegmentRaw(c,seg,x,y,size)}finally{c.restore()}
+}
+function paintChatSegmentRaw(c,seg,x,y,size){
  seg={...seg,color:sampDisplayColor(seg.color)};
  if(seg.redacted){
   const mode=$('censorMode').value,w=chatTextWidth(c,seg.text),h=size+3;
@@ -243,7 +256,7 @@ function paintChatSegment(c,seg,x,y,size){
  if(c.lineWidth)c.strokeText(seg.text,x,y);c.fillStyle=seg.color;c.fillText(seg.text,x,y);
 }
 $('copyRedaction').onclick=async()=>{try{await navigator.clipboard.writeText('÷');status('Copied ÷ — wrap text in ÷…÷ to apply the selected censor style.')}catch{const input=$('redactionSymbol');input.hidden=false;input.select();status('Select and copy the ÷ symbol.')}};
-function layout(lines,w){ctx.font=font();let rows=[];for(const line of lines){let color=dialogueColor(line);let row=[],x=0;for(const seg of redactSegments(inlineActionSegments(line,color),line.redactStart))for(const word of seg.text.split(/(\s+)/)){let chunks=[word];if(chatTextWidth(ctx,word)>w){chunks=[];let chunk='';for(const char of word){if(chatTextWidth(ctx,chunk+char)>w&&chunk){chunks.push(chunk);chunk=''}chunk+=char}if(chunk)chunks.push(chunk)}for(const chunk of chunks){let width=chatTextWidth(ctx,chunk);if(x+width>w&&x){rows.push(row);row=[];x=0}row.push({text:chunk,color:seg.color,redacted:seg.redacted,x});x+=width}}rows.push(row)}return rows}
+function layout(lines,w){ctx.font=font();let rows=[];for(const line of lines){let color=dialogueColor(line);let row=[],x=0;for(const seg of redactSegments(italicSegments(inlineActionSegments(line,color)),line.redactStart)){ctx.font=(seg.italic?'italic ':'')+font();for(const word of seg.text.split(/(\s+)/)){let chunks=[word];if(chatTextWidth(ctx,word)>w){chunks=[];let chunk='';for(const char of word){if(chatTextWidth(ctx,chunk+char)>w&&chunk){chunks.push(chunk);chunk=''}chunk+=char}if(chunk)chunks.push(chunk)}for(const chunk of chunks){let width=chatTextWidth(ctx,chunk);if(x+width>w&&x){rows.push(row);row=[];x=0}row.push({text:chunk,color:seg.color,redacted:seg.redacted,italic:seg.italic,x});x+=width}}}rows.push(row)}return rows}
 function chatOrigin(){
  if(pos)return pos;
  const size=textSize(),gap=lineGap();
@@ -320,7 +333,7 @@ function updateChatOutline(){
  box.hidden=!(drag&&drag.mode==='text'&&drawn.length);
  if(box.hidden)return;
  ctx.font=font();
- const width=drawn.reduce((max,row)=>Math.max(max,...row.map(seg=>seg.x+chatTextWidth(ctx,seg.text))),0);
+ const width=drawn.reduce((max,row)=>Math.max(max,...row.map(seg=>seg.x+chatTextWidth(ctx,seg.text,seg.italic))),0);
  const size=textSize(),step=size+lineGap(),margin=6;
  const origin=chatOrigin();
  box.style.left=((origin.x-margin)/canvas.width*100)+'%';
@@ -403,7 +416,7 @@ function render(){
  else renderSingle();
  layer.rows=drawn;layer.cache=document.createElement('canvas');layer.cache.width=w;layer.cache.height=below?layer.panelHeight:canvas.height;layer.cache.getContext('2d').drawImage(canvas,0,0);
  // Text layers must remain transparent, independently of the canvas background.
- layer.cacheKey=key;layer.origin=chatOrigin();ctx.font=font();layer.bounds={x:layer.origin.x,y:layer.origin.y,width:drawn.reduce((max,row)=>Math.max(max,...row.map(seg=>seg.x+chatTextWidth(ctx,seg.text))),0),height:drawn.length?(drawn.length-1)*(textSize()+lineGap())+(textSize()):0};
+ layer.cacheKey=key;layer.origin=chatOrigin();ctx.font=font();layer.bounds={x:layer.origin.x,y:layer.origin.y,width:drawn.reduce((max,row)=>Math.max(max,...row.map(seg=>seg.x+chatTextWidth(ctx,seg.text,seg.italic))),0),height:drawn.length?(drawn.length-1)*(textSize()+lineGap())+(textSize()):0};
  }
  layer.panelY=below&&layer.visible&&layer.rows?.length?h+panelHeight:0;
  if(layer.panelY){layer.bounds.y=layer.origin.y+layer.panelY;panelHeight+=layer.cache.height;}else if(layer.bounds)layer.bounds.y=layer.origin.y;
