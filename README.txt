@@ -1,1 +1,1 @@
-Replace app.js and index.html then Ctrl+Shift+R. Added equipped weapons, nearby OOC, attachments, SENT/RECEIVED and command error colors. Plain unrecognized text now defaults to white.
+Replace app.js, index.html and style.css then Ctrl+Shift+R. Crop image: select an image layer, drag a crop rectangle or enter pixel values, then Apply crop. Reset crop restores the original. SAMP font is now named Arial - GTA Style 2; its appearance is unchanged. Match SAMP reference has been removed.
