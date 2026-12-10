@@ -387,7 +387,7 @@ function syncLayers(){
  const chat=chatLayer();if(chat){chat.settings=chatSettings();chat.pos=pos?{...pos}:null;chat.hidden=[...hidden]}
  const img=imageLayer();if(img){img.x=+$('backgroundX').value||0;img.y=+$('backgroundY').value||0;img.zoom=+$('backgroundZoom').value||100;}
 }
-function serializeLayers(includeImages=true){syncLayers();return {version:2,settings:state(),selectedLayerId,chatLayerId,imageLayerId,layers:layers.map(l=>l.type==='chat'?{id:l.id,type:l.type,name:l.name,visible:l.visible,opacity:l.opacity,settings:l.settings,pos:l.pos,hidden:l.hidden}:{id:l.id,type:l.type,name:l.name,visible:l.visible,opacity:l.opacity,x:l.x,y:l.y,zoom:l.zoom,mosaic:l.mosaic||0,crop:l.crop||null,data:includeImages?l.data:null})}}
+function serializeLayers(includeImages=true){syncLayers();return {version:2,settings:state(),selectedLayerId,chatLayerId,imageLayerId,layers:layers.map(l=>l.type==='chat'?{id:l.id,type:l.type,name:l.name,visible:l.visible,opacity:l.opacity,settings:l.settings,pos:l.pos,hidden:l.hidden}:{id:l.id,type:l.type,name:l.name,visible:l.visible,opacity:l.opacity,x:l.x,y:l.y,zoom:l.zoom,mosaic:l.mosaic||0,crop:l.crop||null,effects:{...l.effects},data:includeImages?l.data:null})}}
 function sceneHasContent(){return layers.some(l=>l.visible&&(l.type==='image'?!!l.img:!!l.settings.text.trim()))}
 function selectLayer(id,save=true){
  if(save)syncLayers();const layer=layers.find(l=>l.id===id);if(!layer)return;selectedLayerId=id;
@@ -396,7 +396,7 @@ function selectLayer(id,save=true){
  for(const key of chatKeys)$(key).disabled=layer.type!=='chat';
  $('text').disabled=false;$('text').readOnly=layer.type!=='chat';
  for(const key of ['backgroundX','backgroundY','backgroundZoom','resetZoom','resetBackground'])$(key).disabled=layer.type!=='image';
- $('imageCropTools').hidden=layer.type!=='image';$('imageMosaicControl').hidden=layer.type!=='image';$('imageMosaic').disabled=layer.type!=='image';$('imageMosaic').value=layer.mosaic||0;$('imageMosaicOutput').textContent=layer.mosaic?layer.mosaic+' px':'Off';
+ $('imageEffectsControl').hidden=layer.type!=='image';syncImageEffectControl(layer);$('imageCropTools').hidden=layer.type!=='image';$('imageMosaicControl').hidden=layer.type!=='image';$('imageMosaic').disabled=layer.type!=='image';$('imageMosaic').value=layer.mosaic||0;$('imageMosaicOutput').textContent=layer.mosaic?layer.mosaic+' px':'Off';
  $('layerName').value=layer.name;$('layerOpacity').value=layer.opacity??100;$('opacityOutput').textContent=(layer.opacity??100)+'%';
  $('layerHint').textContent=layer.type==='chat'?'Editing this chat layer. Use the text and style controls below.':'Editing this image layer. Drag it, or use position and zoom controls below.';
  updateLayerList();render();
@@ -421,12 +421,26 @@ function moveLayer(direction){syncLayers();const index=layers.findIndex(l=>l.id=
 let imageViewportHeight=0;
 function imageCropRect(layer){const c=layer.crop||{},iw=layer.img.width,ih=layer.img.height;const x=Math.max(0,Math.min(iw-1,Number(c.x)||0)),y=Math.max(0,Math.min(ih-1,Number(c.y)||0));return {x,y,width:Math.max(1,Math.min(iw-x,Number(c.width)||iw)),height:Math.max(1,Math.min(ih-y,Number(c.height)||ih))}}
 function imageBounds(layer,w=canvas.width,h=imageViewportHeight||canvas.height){const crop=imageCropRect(layer),scale=Math.max(w/crop.width,h/crop.height)*(layer.zoom||100)/100;const width=crop.width*scale,height=crop.height*scale;return {x:(w-width)/2+(layer.x||0),y:(h-height)/2+(layer.y||0),width,height}}
-function paintLayer(c,layer){if(!layer.visible)return;c.save();c.globalAlpha=(layer.opacity??100)/100;if(layer.type==='image'&&layer.img){const b=imageBounds(layer),crop=imageCropRect(layer);const block=Math.max(0,Math.min(64,Number(layer.mosaic)||0));
+function imageEffectValues(layer){const e=layer.effects||{};return Object.fromEntries(['grayscale','negative','vignette'].map(k=>[k,Math.max(0,Math.min(100,Number(e[k])||0))]))}
+function syncImageEffectControl(layer=selectedLayer()){const amount=layer?.type==='image'?imageEffectValues(layer)[$('imageEffect').value]:0;$('imageEffectStrength').value=amount;$('imageEffectOutput').textContent=amount+'%'}
+function imageEffectSource(layer){
+ const effects=imageEffectValues(layer),crop=imageCropRect(layer);
+ if(!Object.values(effects).some(Boolean))return {img:layer.img,crop};
+ const key=JSON.stringify([crop,effects]);
+ if(layer.effectCacheKey!==key||layer.effectCacheImage!==layer.img){
+ const out=document.createElement('canvas');out.width=Math.ceil(crop.width);out.height=Math.ceil(crop.height);const c=out.getContext('2d');
+ c.filter='grayscale('+effects.grayscale+'%) invert('+effects.negative+'%)';c.drawImage(layer.img,crop.x,crop.y,crop.width,crop.height,0,0,out.width,out.height);c.filter='none';
+ if(effects.vignette){c.save();c.globalCompositeOperation='source-atop';c.scale(out.width/2,out.height/2);const g=c.createRadialGradient(1,1,.25,1,1,1.42);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(.55,'rgba(0,0,0,'+(effects.vignette/100*.3)+')');g.addColorStop(1,'rgba(0,0,0,'+(effects.vignette/100)+')');c.fillStyle=g;c.fillRect(0,0,2,2);c.restore();}
+ layer.effectCache=out;layer.effectCacheKey=key;layer.effectCacheImage=layer.img;
+ }
+ return {img:layer.effectCache,crop:{x:0,y:0,width:layer.effectCache.width,height:layer.effectCache.height}};
+}
+function paintLayer(c,layer){if(!layer.visible)return;c.save();c.globalAlpha=(layer.opacity??100)/100;if(layer.type==='image'&&layer.img){const b=imageBounds(layer),source=imageEffectSource(layer),crop=source.crop;const block=Math.max(0,Math.min(64,Number(layer.mosaic)||0));
  if(block>0){
-  const width=Math.max(1,Math.ceil(b.width/block)),height=Math.max(1,Math.ceil(b.height/block)),key=width+':'+height+':'+JSON.stringify(crop);
-  if(layer.mosaicCacheKey!==key||layer.mosaicCacheImage!==layer.img){const small=document.createElement('canvas');small.width=width;small.height=height;const sc=small.getContext('2d');sc.drawImage(layer.img,crop.x,crop.y,crop.width,crop.height,0,0,width,height);layer.mosaicCache=small;layer.mosaicCacheKey=key;layer.mosaicCacheImage=layer.img;}
+  const width=Math.max(1,Math.ceil(b.width/block)),height=Math.max(1,Math.ceil(b.height/block)),key=width+':'+height+':'+JSON.stringify([crop,imageEffectValues(layer),layer.crop]);
+  if(layer.mosaicCacheKey!==key||layer.mosaicCacheImage!==layer.img){const small=document.createElement('canvas');small.width=width;small.height=height;const sc=small.getContext('2d');sc.drawImage(source.img,crop.x,crop.y,crop.width,crop.height,0,0,width,height);layer.mosaicCache=small;layer.mosaicCacheKey=key;layer.mosaicCacheImage=layer.img;}
   c.imageSmoothingEnabled=false;c.drawImage(layer.mosaicCache,b.x,b.y,b.width,b.height);
- }else c.drawImage(layer.img,crop.x,crop.y,crop.width,crop.height,b.x,b.y,b.width,b.height)}else if(layer.cache)c.drawImage(layer.cache,0,layer.panelY||0);c.restore()}
+ }else c.drawImage(source.img,crop.x,crop.y,crop.width,crop.height,b.x,b.y,b.width,b.height)}else if(layer.cache)c.drawImage(layer.cache,0,layer.panelY||0);c.restore()}
 function render(){
  if(buildingLayers)return;syncLayers();buildingLayers=true;
  const original=state(),originalPos=pos,originalHidden=hidden,originalImage=image,originalImageData=imageData;
@@ -555,3 +569,7 @@ $('cropSelectAll').onclick=()=>{cropSelection={x:0,y:0,width:cropEditingLayer.im
 $('cropCancel').onclick=()=>$('cropDialog').close();
 $('cropApply').onclick=()=>{if(cropEditingLayer&&layers.includes(cropEditingLayer)){cropEditingLayer.crop={...cropSelection};render();status('Image crop applied. Canvas dimensions unchanged.');}$('cropDialog').close()};
 $('cropDialog').addEventListener('close',()=>{cropEditingLayer=null;cropDragStart=null});
+
+$('imageEffect').onchange=()=>syncImageEffectControl();
+$('imageEffectStrength').oninput=()=>{const layer=selectedLayer();if(layer?.type!=='image')return;layer.effects={...imageEffectValues(layer),[$('imageEffect').value]:+$('imageEffectStrength').value};syncImageEffectControl(layer);scheduleRender()};
+$('resetImageEffects').onclick=()=>{const layer=selectedLayer();if(layer?.type!=='image')return;layer.effects={grayscale:0,negative:0,vignette:0};syncImageEffectControl(layer);render()};

@@ -1,1 +1,1 @@
-Replace app.js, index.html and style.css then Ctrl+Shift+R. Crop image: select an image layer, drag a crop rectangle or enter pixel values, then Apply crop. Reset crop restores the original. SAMP font is now named Arial - GTA Style 2; its appearance is unchanged. Match SAMP reference has been removed.
+Replace app.js, index.html and style.css then Ctrl+Shift+R. Select an image layer and choose Black & White, Negative or Vignette from Image effect. Each keeps its own 0-100% strength; effects can be combined. Reset effects clears all three.
