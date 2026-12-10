@@ -1,1 +1,1 @@
-Replace app.js and index.html, then refresh Ctrl+Shift+R. Put /words/ between slashes for italics. Slashes are hidden in exports.
+Replace app.js and index.html then Ctrl+Shift+R. Added equipped weapons, nearby OOC, attachments, SENT/RECEIVED and command error colors. Plain unrecognized text now defaults to white.

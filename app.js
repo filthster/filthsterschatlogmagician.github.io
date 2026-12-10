@@ -6,7 +6,7 @@ const sample=`[21:04:12] John Doe says: We got everyone? Good. Let's get to work
 [21:04:38] John Doe says (low): Keep an eye on that gate.
 [21:04:44] [Radio] Jane Doe: Copy that. We're ready on this end.
 [21:04:51] (( Jane Doe: Give me a second to grab a screenshot. ))`;
-const colors={messageFrom:['Message from','#ffff00'],messageSent:['Message sent to','#eda841'],callPickup:['Call picked up','#ffff00'],prisonPA:['Prison PA / intercom','#3896f3'],inventoryHeader:['Inventory header','#00d000'],inventoryItem:['Inventory items','#ffff00'],shownItem:['Shown items','#56d64b'],scamPhone:['Scam phone messages','#eda841'],takenItem:['Taken item','#56d64b'],shout:['Shouts','#f1f1f1'],propertyCash:['Property transfers','#eda841'],factionHeading:['Faction heading','#00aaff'],factionMember:['Faction members','#939799'],infoNotice:['Info notices','#f1f1f1'],infoLabel:['[INFO] label','#00aaff'],command:['Info commands','#ffba00'],whisper:['Whispers','#ffba00'],carWhisper:['Car whispers','#fbf724'],phone:['Phone · other caller','#fbf724'],pm:['Private messages','#fbf724'],megaphone:['Megaphone','#fbf724'],advert:['Advertisements','#80e500'],transaction:['Item transfers','#56d64b'],speech:['Normal text','#c6c4c4'],action:['/me · /ame','#c2a3da'],lower:['[lower]','#5a5a5b'],low:['[low]','#939799'],death:['Death / failure','#f00000'],important:['Important info','#fbf724'],success:['Success','#56d64b'],warning:['Warning','#eda841'],information:['Information','#3896f3'],white:['Default white','#f1f1f1'],radio:['Radio · light','#ffec8b'],radioDark:['Radio · dark','#a19558'],department:['Department','#ccca15'],vessel:['Vessel traffic','#33c1c9'],alert:['[!] messages','#ff00bc'],ooc:['OOC','#a8b8d8'],bg:['Background','#15181e']};
+const colors={nearbyOoc:['Nearby OOC / player IDs','#408040'],equippedWeapons:['Equipped weapons heading','#56d64b'],messageFrom:['Message from','#ffff00'],messageSent:['Message sent to','#eda841'],callPickup:['Call picked up','#ffff00'],prisonPA:['Prison PA / intercom','#3896f3'],inventoryHeader:['Inventory header','#00d000'],inventoryItem:['Inventory items','#ffff00'],shownItem:['Shown items','#56d64b'],scamPhone:['Scam phone messages','#eda841'],takenItem:['Taken item','#56d64b'],shout:['Shouts','#f1f1f1'],propertyCash:['Property transfers','#eda841'],factionHeading:['Faction heading','#00aaff'],factionMember:['Faction members','#939799'],infoNotice:['Info notices','#f1f1f1'],infoLabel:['[INFO] label','#00aaff'],command:['Info commands','#ffba00'],whisper:['Whispers','#ffba00'],carWhisper:['Car whispers','#fbf724'],phone:['Phone · other caller','#fbf724'],pm:['Private messages','#fbf724'],megaphone:['Megaphone','#fbf724'],advert:['Advertisements','#80e500'],transaction:['Item transfers','#56d64b'],speech:['Normal text','#c6c4c4'],action:['/me · /ame','#c2a3da'],lower:['[lower]','#5a5a5b'],low:['[low]','#939799'],death:['Death / failure','#f00000'],important:['Important info','#fbf724'],success:['Success','#56d64b'],warning:['Warning','#eda841'],information:['Information','#3896f3'],white:['Default white','#f1f1f1'],radio:['Radio · light','#ffec8b'],radioDark:['Radio · dark','#a19558'],department:['Department','#ccca15'],vessel:['Vessel traffic','#33c1c9'],alert:['[!] messages','#ff00bc'],ooc:['OOC','#a8b8d8'],bg:['Background','#15181e']};
 const palette=document.querySelector('.palette');palette.replaceChildren();
 for(const [id,[label,color]] of Object.entries(colors)){const l=document.createElement('label'),i=document.createElement('input');i.type='color';i.id=id;i.value=color;l.append(document.createTextNode(label),i);palette.append(l)}
 const ids=['textBelowImage','textBackdrop','censorMode','textAnchor','textOffset','wrapWidth','exportFormat','jpegQuality','jpegMatte','backgroundX','backgroundY','dragMode','backgroundZoom','character','phonePartner','text','timestamps','font','size','width','height','spacing','outline','padding','bold','transparent',...Object.keys(colors)];
@@ -31,6 +31,10 @@ function rpFirstParts(text){
  return {action:(parts.find(p=>p.action)?.text||'').trim().replace(/\*$/, '').trim(),speech:' '+parts.filter(p=>!p.action).map(p=>p.text).join(' '),parts};
 }
 function classify(text){
+ if(/^\(\(\s*\(\d+\)/.test(text))return 'nearbyOoc';
+ if(/^\|?-{2,}\s*.+?['’]s Equipped Weapons\b/i.test(text))return 'equippedWeapons';
+ if(/^\(Index:\s*\d+\)\s*Weapon:|^\s*(?:→|➜|->)?\s*\(Attachment:\s*\d+\)|^Attachments found on your Weapons\b|^\[attachmentIndex\]/i.test(text))return 'white';
+ if(/^\[(?:RECEIVED|SENT)\]/i.test(text))return 'white';
  if(/^You are not masked anymore[.!]?\s*$|^You locked the property door[.!]?\s*$/i.test(text))return 'death';
  if(/^You found \$[\d,]+ in the cashbox[.!]?\s*$|^.+?:\s*Press Y to open store[.!]?\s*$/i.test(text))return 'white';
  if(/^(?:\([^\r\n)]*\)\s*)?Message from\b/i.test(text))return 'messageFrom';
@@ -80,7 +84,8 @@ if(/^\[INFO\]\s*You have started to install a skimmer on this ATM[.!]?\s*$/i.tes
 if(/^\[(?:info|information)\]/i.test(text))return 'information';
 if(/^\[white\]/i.test(text))return 'white';
 if(/\(\d+(?:\.\d+)?\s*g\)\s*$/i.test(text))return 'inventoryItem';
-return 'speech';
+if(/^.+?\s+(?:says|asks|replies)\b/i.test(text))return 'speech';
+return 'white';
 }
 function parse(line){let stamp=line.match(/^\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/)?.[0]||'';let text=line.slice(stamp.length).replace(/^\[CHAT\]\s*/,'');let type=classify(text);text=text.replace(/^\/(?:a?me|do)\s+/i,'* ').replace(/^\/b\s+(.+)$/i,'(( $1 ))');return {text:($('timestamps').checked?stamp:'')+text,type}}
 function textSize(){return +$('size').value}
@@ -113,6 +118,21 @@ if(line.type==='lower')return own?$('low').value:base;
 return base;
 }
 function styledSegments(line,color){
+ {
+ const text=line.text,stamp=text.match(/^\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/)?.[0]||'',body=text.slice(stamp.length);
+ const sms=body.match(/^(\[(?:RECEIVED|SENT)\])([\s\S]*)$/i);
+ if(sms)return [{text:stamp,color:$('white').value},{text:sms[1],color:$('inventoryItem').value},{text:sms[2],color:$('white').value}];
+ const error=body.match(/^(\[ERROR\])([\s\S]*)$/i);
+ if(error&&/Command not found\b/i.test(error[2])){
+ const out=[{text:stamp,color:$('white').value},{text:error[1],color:$('death').value}];
+ for(const part of error[2].split(/(\/searchcmd\b)/i))out.push({text:part,color:/^\/searchcmd$/i.test(part)?$('inventoryItem').value:$('white').value});return out;
+ }
+ if(/^Attachments found on your Weapons\b|^\[attachmentIndex\]/i.test(body)){
+ const out=[{text:stamp,color:$('white').value}];
+ for(const part of body.split(/(\/detach\b|\[(?:weaponIndex|attachmentIndex)\])/gi))out.push({text:part,color:/^\/detach$|^\[(?:weaponIndex|attachmentIndex)\]$/i.test(part)?$('command').value:$('white').value});return out;
+ }
+ }
+
  {
  const notice=line.text.match(/^(\[\d{1,2}:\d{2}(?::\d{2})?\]\s*)?(.+)$/);
  const stamp=notice?.[1]||'',body=notice?.[2]||line.text;
