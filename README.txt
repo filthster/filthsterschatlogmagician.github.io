@@ -1,1 +1,1 @@
-Replace app.js, index.html and style.css then Ctrl+Shift+R. Select an image layer and choose Black & White, Negative or Vignette from Image effect. Each keeps its own 0-100% strength; effects can be combined. Reset effects clears all three.
+Replace app.js, index.html and style.css then Ctrl+Shift+R. New chats start empty. The example sentence is now a placeholder shown only when empty and unfocused; it is never exported.

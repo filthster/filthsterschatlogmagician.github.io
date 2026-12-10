@@ -16,7 +16,7 @@ const types=Object.keys(colors).filter(x=>x!=='bg');
 for(const type of types){let l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.checked=true;i.addEventListener('change',()=>{i.checked?hidden.delete(type):hidden.add(type);render()});l.append(i,document.createTextNode(colors[type][0]));$('filters').append(l)}
 function state(){return {...Object.fromEntries(ids.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value])),paletteVersion:2}}
 function status(s){$('status').textContent=s}
-function load(s){s={...s,font:s.font==='SAMPBitmap'?'SAMP':s.font};$('textBackdrop').checked=!!s.textBackdrop;if(s.textBelowImage===undefined)$('textBelowImage').checked=false;$('phonePartner').value=s.phonePartner||'';$('censorMode').value=s.censorMode||'black';for(const id of ids)if(s[id]!==undefined){if($(id).type==='checkbox')$(id).checked=!!s[id];else $(id).value=s[id]}}
+function load(s){s={...s,text:s.text==='John Doe says: Write your scene here.'?'':s.text,font:s.font==='SAMPBitmap'?'SAMP':s.font};$('textBackdrop').checked=!!s.textBackdrop;if(s.textBelowImage===undefined)$('textBelowImage').checked=false;$('phonePartner').value=s.phonePartner||'';$('censorMode').value=s.censorMode||'black';for(const id of ids)if(s[id]!==undefined){if($(id).type==='checkbox')$(id).checked=!!s[id];else $(id).value=s[id]}}
 function rpFirstParts(text){
  const clean=text.replace(/^\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/,'');
  if(!/^\*(?!\*)/.test(clean))return null;
@@ -410,7 +410,7 @@ function updateLayerList(){
  });
  const layer=selectedLayer(),i=layers.indexOf(layer);$('layerUp').disabled=i<0||i===layers.length-1;$('layerDown').disabled=i<=0;
 }
-function newChat(){syncLayers();const settings=chatSettings();settings.text='John Doe says: Write your scene here.';const layer={id:uid(),type:'chat',name:'Chat '+(layers.filter(l=>l.type==='chat').length+1),visible:true,opacity:100,settings,pos:null,hidden:[]};layers.push(layer);selectLayer(layer.id,false)}
+function newChat(){syncLayers();const settings=chatSettings();settings.text='';const layer={id:uid(),type:'chat',name:'Chat '+(layers.filter(l=>l.type==='chat').length+1),visible:true,opacity:100,settings,pos:null,hidden:[]};layers.push(layer);selectLayer(layer.id,false)}
 function removeLayer(id=selectedLayerId){
  syncLayers();const removed=layers.find(l=>l.id===id);if(!removed)return;layers=layers.filter(l=>l.id!==id);
  if(removed.type==='chat'&&chatLayerId===id){chatLayerId=null;pos=null;drawn=[];const other=layers.find(l=>l.type==='chat');if(other){chatLayerId=other.id;load(other.settings);pos=other.pos||null;hidden=new Set(other.hidden||[])}}
@@ -522,7 +522,7 @@ canvas.onpointermove=e=>{if(!drag)return;drag.dx=(e.clientX-drag.x)*drag.s;drag.
 function finishLayerDrag(){if(!drag)return;const layer=layers.find(l=>l.id===drag.id);if(layer){if(layer.type==='image'){$('backgroundX').value=Math.round(drag.px+(drag.dx||0));$('backgroundY').value=Math.round(drag.py+(drag.dy||0))}else pos={x:Math.round(drag.px+(drag.dx||0)),y:Math.round(drag.py+(drag.dy||0))};}drag=null;render();canvas.style.opacity='1';$('backgroundDragLayer').hidden=true;$('chatDragOutline').style.transform='none';updateChatOutline();}
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=finishLayerDrag;
 function handleLayerWheel(e){if(document.activeElement!==$('stage')||!e.deltaY)return;const layer=selectedLayer();if(layer?.type!=='image')return;e.preventDefault();$('backgroundZoom').value=Math.max(10,Math.min(500,Math.round((+$('backgroundZoom').value||100)*Math.exp(-Math.max(-100,Math.min(100,e.deltaY))*.0015))));scheduleRender();}
-(async()=>{try{const saved=JSON.parse(localStorage.getItem('chatlog-studio'));if(saved?.version===2){await openLayerProject(saved);status('Draft restored. Re-add image layers from files, or open a saved project.');return}if(saved)load(saved);else $('text').value=sample;}catch{$('text').value=sample}
+(async()=>{try{const saved=JSON.parse(localStorage.getItem('chatlog-studio'));if(saved?.version===2){await openLayerProject(saved);status('Draft restored. Re-add image layers from files, or open a saved project.');return}if(saved)load(saved);else $('text').value='';}catch{$('text').value=''}
  const initial={id:uid(),type:'chat',name:'Chat 1',visible:true,opacity:100,settings:chatSettings(),pos:null,hidden:[]};layers=[initial];chatLayerId=initial.id;selectLayer(initial.id,false);exportUI();})();
 
 $('text').addEventListener('pointerdown',()=>{
