@@ -324,8 +324,8 @@ $('jpegSlider').oninput=e=>{$('jpegQuality').value=e.target.value;exportUI()};
 $('jpegTier').onchange=e=>{$('jpegQuality').value=e.target.value;exportUI()};
 $('download').onclick=()=>{
  if(!sceneHasContent())return status('Add some chat lines first.');
- const jpeg=$('exportFormat').value==='jpeg',q=jpegLevel($('jpegQuality').value),out=exportCanvas(jpeg);
- out.toBlob(b=>{if(!b)return status('Export failed. Please try again.');download(b,'chatlog-'+Date.now()+(jpeg?'.jpg':'.png'));status(jpeg?'JPEG exported · quality '+q+'/12':'PNG exported')},jpeg?'image/jpeg':'image/png',jpeg?q/12:undefined);
+ const jpeg=$('exportFormat').value==='jpeg',q=jpegLevel($('jpegQuality').value),out=exportCanvas(jpeg),historySnapshot=captureChatHistory();
+ out.toBlob(b=>{if(!b)return status('Export failed. Please try again.');const filename='chatlog-'+Date.now()+(jpeg?'.jpg':'.png');download(b,filename);const historySaved=saveChatHistory(historySnapshot,filename);status((jpeg?'JPEG exported · quality '+q+'/12':'PNG exported')+(historySaved?' · Chatlogs saved to history':' · Could not save history: browser storage is full or unavailable. Recent text could not be saved.'))},jpeg?'image/jpeg':'image/png',jpeg?q/12:undefined);
 };
 $('save').onclick=()=>{download(new Blob([JSON.stringify({version:1,settings:state(),image:imageData,pos,hidden:[...hidden]})],{type:'application/json'}),'chatlog-project.json');status('Project downloaded')};$('open').onclick=()=>$('project').click();
 function setImage(data){return new Promise((resolve,reject)=>{let img=new Image();img.onload=()=>{if(img.width>6000||img.height>6000){reject(Error('Please use a screenshot up to 6000 × 6000 pixels.'));return}image=img;imageData=data;render();resolve()};img.onerror=()=>reject(Error('Could not read this image.'));img.src=data})}
@@ -573,3 +573,53 @@ $('cropDialog').addEventListener('close',()=>{cropEditingLayer=null;cropDragStar
 $('imageEffect').onchange=()=>syncImageEffectControl();
 $('imageEffectStrength').oninput=()=>{const layer=selectedLayer();if(layer?.type!=='image')return;layer.effects={...imageEffectValues(layer),[$('imageEffect').value]:+$('imageEffectStrength').value};syncImageEffectControl(layer);scheduleRender()};
 $('resetImageEffects').onclick=()=>{const layer=selectedLayer();if(layer?.type!=='image')return;layer.effects={grayscale:0,negative:0,vignette:0};syncImageEffectControl(layer);render()};
+
+
+const CHAT_HISTORY_KEY='filthlines-recent-chatlogs-v1';
+let chatHistory=[];
+try{const saved=JSON.parse(localStorage.getItem(CHAT_HISTORY_KEY)||'null');
+ if(Array.isArray(saved))chatHistory=saved.filter(e=>typeof e.text==='string');
+ else{const old=JSON.parse(localStorage.getItem('filthlines-export-history-v1')||'[]');for(const entry of old)for(const chat of entry.chats||[])if(chat.settings?.text?.trim()&&!chatHistory.some(e=>e.text===chat.settings.text))chatHistory.push({id:uid(),text:chat.settings.text,createdAt:entry.createdAt});}
+}catch{}
+function captureChatHistory(){syncLayers();return JSON.parse(JSON.stringify({chats:layers.filter(l=>l.type==='chat').map(l=>({settings:{text:l.settings.text}}))}))}
+function rememberChatText(text){
+ if(!text.trim())return true;
+ const existing=chatHistory.find(e=>e.text===text),entry={id:existing?.id||uid(),text,settings:{...chatSettings(),text},createdAt:new Date().toISOString()};
+ const next=[entry,...chatHistory.filter(e=>e.text!==text)];
+ try{localStorage.setItem(CHAT_HISTORY_KEY,JSON.stringify(next));chatHistory=next;renderChatHistory();return true}catch{return false}
+}
+function saveChatHistory(snapshot){let saved=true;for(const chat of snapshot.chats)if(!rememberChatText(chat.settings.text))saved=false;return saved}
+const chatThumbnailCache=new Map();
+function chatHistoryThumbnail(entry){
+ const saved=state(),oldFont=ctx.font;
+ try{
+  load({...saved,...entry.settings,text:entry.text});
+  const size=textSize(),gap=lineGap(),pad=Math.max(0,+$('padding').value||0),w=Math.max(80,Math.min(1600,+$('width').value||800)),wrap=Math.max(10,Math.min(100,+$('wrapWidth').value||100));
+  let redacting=false;const lines=entry.text.split(/\r?\n/).map(text=>{const line=parse(text);line.redactStart=redacting;if((text.match(/÷/g)||[]).length%2)redacting=!redacting;return line});
+  const rows=layout(lines,Math.max(1,(w-2*pad)*wrap/100)),height=Math.max(20,Math.ceil(rows.length*(size+gap)+8));
+  const out=document.createElement('canvas');out.width=w;out.height=Math.min(12000,height);const c=out.getContext('2d');c.font=font();c.textBaseline='top';c.lineJoin='round';c.lineWidth=outlineWidth();c.strokeStyle='#000';
+  rows.forEach((row,i)=>row.forEach(seg=>paintChatSegment(c,seg,4+seg.x,4+i*(size+gap),size)));
+  // Trim the thumbnail to the rendered text block rather than the whole scene.
+  const width=Math.min(w,Math.ceil(rows.reduce((max,row)=>Math.max(max,...row.map(seg=>seg.x+chatTextWidth(c,seg.text,seg.italic))),0)+12));
+  const trimmed=document.createElement('canvas');trimmed.width=Math.max(20,width);trimmed.height=out.height;trimmed.getContext('2d').drawImage(out,0,0);
+  return trimmed.toDataURL('image/png');
+ }finally{load(saved);ctx.font=oldFont;}
+}
+function renderChatHistory(){
+ const list=$('recentChatCards');list.replaceChildren();
+ if(!chatHistory.length){const p=document.createElement('p');p.textContent='Your recent chatlogs will appear here.';list.append(p);return;}
+ for(const entry of chatHistory){const button=document.createElement('button');button.type='button';button.className='chat-history-card';button.setAttribute('aria-label','Restore chatlog: '+entry.text.slice(0,80));
+ const image=document.createElement('img');image.alt=entry.text;image.loading='lazy';
+ const key=entry.id+JSON.stringify(entry.settings||{});if(!chatThumbnailCache.has(key)){try{chatThumbnailCache.set(key,chatHistoryThumbnail(entry))}catch{chatThumbnailCache.set(key,'')}}
+ if(chatThumbnailCache.get(key)){image.src=chatThumbnailCache.get(key);button.append(image)}else{const text=document.createElement('span');text.textContent=entry.text;button.append(text)}
+ const date=document.createElement('small');date.textContent=new Date(entry.createdAt).toLocaleString();button.append(date);button.onclick=()=>restoreRecentChat(entry);list.append(button);
+ }
+}
+$('text').addEventListener('blur',()=>{if(selectedLayer()?.type==='chat'&&!rememberChatText($('text').value))status('Could not save recent text: browser storage is unavailable.');});
+function restoreRecentChat(entry){
+ const text=entry.text;
+ if(!rememberChatText($('text').value)){status('Could not back up the current text. Browser storage is unavailable.');return;}
+ if(selectedLayer()?.type!=='chat'){const chat=chatLayer()||layers.find(l=>l.type==='chat');if(chat)selectLayer(chat.id);else newChat();}
+ $('text').value=text;render();$('text').focus();status('Previous chatlog restored into the text box.');
+};
+renderChatHistory();
