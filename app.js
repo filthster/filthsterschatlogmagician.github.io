@@ -34,6 +34,8 @@ function rpFirstParts(text){
  return {action:(parts.find(p=>p.action)?.text||'').trim().replace(/\*$/, '').trim(),speech:' '+parts.filter(p=>!p.action).map(p=>p.text).join(' '),parts};
 }
 function classify(text){
+ if(/^Use F3 to activate the cursor\./i.test(text))return 'important';
+ if(/^.+? bought your vehicle for \$[\d,]+(?:\.\d{2})?[.!]?\s*$|^You have paid a total of [\d.]+% tax on the transaction, amounting to:|^To cancel the sale, use \/abortsale\b|^Use \/vbreakin\b/i.test(text))return 'white';
  if(/^Your heart is pounding and your body is struggling to keep up\./i.test(text))return 'warning';
  if(/^Your drug tolerance has increased by\b|^You opened the door using a handle[.!]?\s*$/i.test(text))return 'white';
  if(/^\(\(\s*\(\d+\)/.test(text))return 'nearbyOoc';
@@ -129,6 +131,11 @@ function styledSegments(line,color){
  if(door)return [{text:stamp+door[1],color:$('white').value},{text:door[2],color:$('information').value},{text:door[3],color:$('white').value}];
  const tolerance=body.match(/^(Your drug tolerance has increased by )(\d+(?:\.\d+)?\s+points?)([\s\S]*?Your health is now )(\d+(?:\.\d+)?)([.!]?\s*)$/i);
  if(tolerance)return [{text:stamp+tolerance[1],color:$('white').value},{text:tolerance[2],color:$('important').value},{text:tolerance[3],color:$('white').value},{text:tolerance[4],color:$('success').value},{text:tolerance[5],color:$('white').value}];
+ const sale=body.match(/^(.+? bought your vehicle for )(\$[\d,]+(?:\.\d{2})?)([.!]?\s*)$/i);
+ if(sale)return [{text:stamp+sale[1],color:$('white').value},{text:sale[2],color:$('success').value},{text:sale[3],color:$('white').value}];
+ const tax=body.match(/^(You have paid a total of [\d.]+% tax on the transaction, amounting to:\s*)(approx\.\s*\$[\d,]+(?:\.\d{2})?)([.!]?\s*)$/i);
+ if(tax)return [{text:stamp,color:$('white').value},{text:tax[1],color:$('death').value},{text:tax[2],color:$('important').value},{text:tax[3],color:$('death').value}];
+ if(/^To cancel the sale, use \/abortsale\b|^Use \/vbreakin\b/i.test(body))return [{text:stamp,color:$('white').value},...body.split(/(\/(?:abortsale|vbreakin)\b)/gi).map(text=>({text,color:/^\/(?:abortsale|vbreakin)$/i.test(text)?$('information').value:$('white').value}))];
  const sms=body.match(/^(\[(?:RECEIVED|SENT)\])([\s\S]*)$/i);
  if(sms)return [{text:stamp,color:$('white').value},{text:sms[1],color:$('inventoryItem').value},{text:sms[2],color:$('white').value}];
  const error=body.match(/^(\[ERROR\])([\s\S]*)$/i);

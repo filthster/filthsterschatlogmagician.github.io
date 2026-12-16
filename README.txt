@@ -1,1 +1,1 @@
-Replace app.js and index.html then Ctrl+Shift+R. Added overdose warning, tolerance/health mixed colors, and blue opened door text. RP descriptions ending in (( Author Name )) keep literal quotes and purple text. Elsewhere escape literal quotation marks with a backslash.
+Replace app.js and index.html then Ctrl+Shift+R. Added green vehicle-sale amount, red tax message with yellow approximate amount, blue abortsale/vbreakin commands and yellow cursor notice.
