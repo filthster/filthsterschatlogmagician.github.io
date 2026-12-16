@@ -1,1 +1,1 @@
-Replace app.js, index.html and style.css then Ctrl+Shift+R. Recent chatlogs now appear as rendered text thumbnails in a far-right panel. Click a preview to restore original text for editing.
+Replace app.js and index.html then Ctrl+Shift+R. Added overdose warning, tolerance/health mixed colors, and blue opened door text. RP descriptions ending in (( Author Name )) keep literal quotes and purple text. Elsewhere escape literal quotation marks with a backslash.

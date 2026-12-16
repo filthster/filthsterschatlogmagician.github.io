@@ -17,20 +17,25 @@ for(const type of types){let l=document.createElement('label'),i=document.create
 function state(){return {...Object.fromEntries(ids.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value])),paletteVersion:2}}
 function status(s){$('status').textContent=s}
 function load(s){s={...s,text:s.text==='John Doe says: Write your scene here.'?'':s.text,font:s.font==='SAMPBitmap'?'SAMP':s.font};$('textBackdrop').checked=!!s.textBackdrop;if(s.textBelowImage===undefined)$('textBelowImage').checked=false;$('phonePartner').value=s.phonePartner||'';$('censorMode').value=s.censorMode||'black';for(const id of ids)if(s[id]!==undefined){if($(id).type==='checkbox')$(id).checked=!!s[id];else $(id).value=s[id]}}
+function restoreLiteralQuotes(text){return text.replace(/\uE000/g,'"').replace(/\uE001/g,'“').replace(/\uE002/g,'”')}
 function rpFirstParts(text){
  const clean=text.replace(/^\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/,'');
+ // /do descriptions end with an author marker; quoted labels are literal.
+ if(/\(\([^\r\n]*\)\)\s*\*?\s*$/.test(clean))return null;
  if(!/^\*(?!\*)/.test(clean))return null;
- const body=clean.replace(/^\*\s*/,''),re=/"([^"\r\n]+)"|“([^”\r\n]+)”/g;
+ const body=clean.replace(/^\*\s*/,'').replace(/\\(["“”])/g,(_,q)=>q==='“'?'\uE001':q==='”'?'\uE002':'\uE000'),re=/"([^"\r\n]+)"|“([^”\r\n]+)”/g;
  const parts=[];let last=0,match;
  while((match=re.exec(body))){
-  if(match.index>last)parts.push({action:true,text:body.slice(last,match.index)});
-  parts.push({action:false,text:match[1]??match[2]});last=re.lastIndex;
+  if(match.index>last)parts.push({action:true,text:restoreLiteralQuotes(body.slice(last,match.index))});
+  parts.push({action:false,text:restoreLiteralQuotes(match[1]??match[2])});last=re.lastIndex;
  }
  if(!last)return null;
- if(last<body.length)parts.push({action:true,text:body.slice(last)});
+ if(last<body.length)parts.push({action:true,text:restoreLiteralQuotes(body.slice(last))});
  return {action:(parts.find(p=>p.action)?.text||'').trim().replace(/\*$/, '').trim(),speech:' '+parts.filter(p=>!p.action).map(p=>p.text).join(' '),parts};
 }
 function classify(text){
+ if(/^Your heart is pounding and your body is struggling to keep up\./i.test(text))return 'warning';
+ if(/^Your drug tolerance has increased by\b|^You opened the door using a handle[.!]?\s*$/i.test(text))return 'white';
  if(/^\(\(\s*\(\d+\)/.test(text))return 'nearbyOoc';
  if(/^\|?-{2,}\s*.+?['’]s Equipped Weapons\b/i.test(text))return 'equippedWeapons';
  if(/^\(Index:\s*\d+\)\s*Weapon:|^\s*(?:→|➜|->)?\s*\(Attachment:\s*\d+\)|^Attachments found on your Weapons\b|^\[attachmentIndex\]/i.test(text))return 'white';
@@ -92,7 +97,7 @@ function textSize(){return +$('size').value}
 function font(){const choice=$('font').value,samp=choice==='SAMP',calibri=choice==='Calibri';return (samp||calibri||$('bold').checked?'bold ':'')+textSize()+'px '+(samp?'Arial':calibri?'"Calibri", Arial, sans-serif':choice)}
 function lineGap(){return Math.max(0,+$('spacing').value||0)}
 function outlineWidth(){return +$('outline').value*2}
-function segments(text,color){let parts=[],re=/\{([0-9a-fA-F]{6})\}/g,last=0,m;while((m=re.exec(text))){parts.push({text:text.slice(last,m.index),color});color='#'+m[1];last=re.lastIndex}parts.push({text:text.slice(last),color});return parts}
+function segments(text,color){text=text.replace(/\\(["“”])/g,'$1');let parts=[],re=/\{([0-9a-fA-F]{6})\}/g,last=0,m;while((m=re.exec(text))){parts.push({text:text.slice(last,m.index),color});color='#'+m[1];last=re.lastIndex}parts.push({text:text.slice(last),color});return parts}
 function dialogueColor(line){
 const base=$(line.type).value,name=$('character').value.trim().replace(/_/g,' ').replace(/\s+/g,' ').toLowerCase();
 if(line.type==='phone'){
@@ -120,6 +125,10 @@ return base;
 function styledSegments(line,color){
  {
  const text=line.text,stamp=text.match(/^\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/)?.[0]||'',body=text.slice(stamp.length);
+ const door=body.match(/^(You )(opened)( the door using a handle[.!]?\s*)$/i);
+ if(door)return [{text:stamp+door[1],color:$('white').value},{text:door[2],color:$('information').value},{text:door[3],color:$('white').value}];
+ const tolerance=body.match(/^(Your drug tolerance has increased by )(\d+(?:\.\d+)?\s+points?)([\s\S]*?Your health is now )(\d+(?:\.\d+)?)([.!]?\s*)$/i);
+ if(tolerance)return [{text:stamp+tolerance[1],color:$('white').value},{text:tolerance[2],color:$('important').value},{text:tolerance[3],color:$('white').value},{text:tolerance[4],color:$('success').value},{text:tolerance[5],color:$('white').value}];
  const sms=body.match(/^(\[(?:RECEIVED|SENT)\])([\s\S]*)$/i);
  if(sms)return [{text:stamp,color:$('white').value},{text:sms[1],color:$('inventoryItem').value},{text:sms[2],color:$('white').value}];
  const error=body.match(/^(\[ERROR\])([\s\S]*)$/i);
@@ -184,8 +193,8 @@ function styledSegments(line,color){
  const out=[];if(label[1])out.push({text:label[1],color:$('white').value});
  out.push({text:label[2],color:$('infoLabel').value});
  const body=line.text.slice(label[0].length),re=/[/.](?:anim\s+stop|stop)\b|\/[a-z][a-z0-9_]*/gi;
- let last=0,match;while((match=re.exec(body))){out.push({text:body.slice(last,match.index),color:$('white').value});out.push({text:match[0],color:$('command').value});last=re.lastIndex;}
- out.push({text:body.slice(last),color:$('white').value});return out;
+ let last=0,match;while((match=re.exec(body))){out.push({text:restoreLiteralQuotes(body.slice(last,match.index)),color:$('white').value});out.push({text:match[0],color:$('command').value});last=re.lastIndex;}
+ out.push({text:restoreLiteralQuotes(body.slice(last)),color:$('white').value});return out;
 }
 function inlineActionSegments(line,color){
  if(line.type==='alert'){
