@@ -1,1 +1,1 @@
-Replace app.js and index.html then Ctrl+Shift+R. Added green vehicle-sale amount, red tax message with yellow approximate amount, blue abortsale/vbreakin commands and yellow cursor notice.
+Replace app.js, index.html and style.css then Ctrl+Shift+R. Reliability update: stable history clicks, original per-layer thumbnail formatting, delete history buttons and bounded history, full crop fit, Quotes mark RP speech toggle, full image-bearing browser drafts, and more tolerant message matching.

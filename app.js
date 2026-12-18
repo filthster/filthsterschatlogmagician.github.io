@@ -1,3 +1,10 @@
+let draftDatabasePromise;
+function draftDatabase(){
+ if(!draftDatabasePromise)draftDatabasePromise=new Promise((resolve,reject)=>{const req=indexedDB.open('filthlines-editor',1);req.onupgradeneeded=()=>req.result.createObjectStore('drafts');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+ return draftDatabasePromise;
+}
+async function readImageDraft(){const db=await draftDatabase();return new Promise((resolve,reject)=>{const req=db.transaction('drafts').objectStore('drafts').get('current');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+async function writeImageDraft(project){const db=await draftDatabase();return new Promise((resolve,reject)=>{const tx=db.transaction('drafts','readwrite');tx.objectStore('drafts').put(project,'current');tx.oncomplete=()=>resolve();tx.onerror=tx.onabort=()=>reject(tx.error);});}
 const $=id=>document.getElementById(id),canvas=$('canvas'),ctx=canvas.getContext('2d');
 const sample=`[21:04:12] John Doe says: We got everyone? Good. Let's get to work.
 [21:04:18] * John Doe folds the manifest, slipping it into his jacket.
@@ -9,16 +16,17 @@ const sample=`[21:04:12] John Doe says: We got everyone? Good. Let's get to work
 const colors={nearbyOoc:['Nearby OOC / player IDs','#408040'],equippedWeapons:['Equipped weapons heading','#56d64b'],messageFrom:['Message from','#ffff00'],messageSent:['Message sent to','#eda841'],callPickup:['Call picked up','#ffff00'],prisonPA:['Prison PA / intercom','#3896f3'],inventoryHeader:['Inventory header','#00d000'],inventoryItem:['Inventory items','#ffff00'],shownItem:['Shown items','#56d64b'],scamPhone:['Scam phone messages','#eda841'],takenItem:['Taken item','#56d64b'],shout:['Shouts','#f1f1f1'],propertyCash:['Property transfers','#eda841'],factionHeading:['Faction heading','#00aaff'],factionMember:['Faction members','#939799'],infoNotice:['Info notices','#f1f1f1'],infoLabel:['[INFO] label','#00aaff'],command:['Info commands','#ffba00'],whisper:['Whispers','#ffba00'],carWhisper:['Car whispers','#fbf724'],phone:['Phone · other caller','#fbf724'],pm:['Private messages','#fbf724'],megaphone:['Megaphone','#fbf724'],advert:['Advertisements','#80e500'],transaction:['Item transfers','#56d64b'],speech:['Normal text','#c6c4c4'],action:['/me · /ame','#c2a3da'],lower:['[lower]','#5a5a5b'],low:['[low]','#939799'],death:['Death / failure','#f00000'],important:['Important info','#fbf724'],success:['Success','#56d64b'],warning:['Warning','#eda841'],information:['Information','#3896f3'],white:['Default white','#f1f1f1'],radio:['Radio · light','#ffec8b'],radioDark:['Radio · dark','#a19558'],department:['Department','#ccca15'],vessel:['Vessel traffic','#33c1c9'],alert:['[!] messages','#ff00bc'],ooc:['OOC','#a8b8d8'],bg:['Background','#15181e']};
 const palette=document.querySelector('.palette');palette.replaceChildren();
 for(const [id,[label,color]] of Object.entries(colors)){const l=document.createElement('label'),i=document.createElement('input');i.type='color';i.id=id;i.value=color;l.append(document.createTextNode(label),i);palette.append(l)}
-const ids=['textBelowImage','textBackdrop','censorMode','textAnchor','textOffset','wrapWidth','exportFormat','jpegQuality','jpegMatte','backgroundX','backgroundY','dragMode','backgroundZoom','character','phonePartner','text','timestamps','font','size','width','height','spacing','outline','padding','bold','transparent',...Object.keys(colors)];
+const ids=['quoteSpeech','textBelowImage','textBackdrop','censorMode','textAnchor','textOffset','wrapWidth','exportFormat','jpegQuality','jpegMatte','backgroundX','backgroundY','dragMode','backgroundZoom','character','phonePartner','text','timestamps','font','size','width','height','spacing','outline','padding','bold','transparent',...Object.keys(colors)];
 let image=null,imageData=null,pos=null,hidden=new Set(),drawn=[],drag=null;
 let jpegPreviewTimer=null,jpegPreviewRevision=0,jpegPreviewURL=null,jpegPreviewBusy=false,draftTimer=null,renderFrame=null;
 const types=Object.keys(colors).filter(x=>x!=='bg');
 for(const type of types){let l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.checked=true;i.addEventListener('change',()=>{i.checked?hidden.delete(type):hidden.add(type);render()});l.append(i,document.createTextNode(colors[type][0]));$('filters').append(l)}
 function state(){return {...Object.fromEntries(ids.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value])),paletteVersion:2}}
 function status(s){$('status').textContent=s}
-function load(s){s={...s,text:s.text==='John Doe says: Write your scene here.'?'':s.text,font:s.font==='SAMPBitmap'?'SAMP':s.font};$('textBackdrop').checked=!!s.textBackdrop;if(s.textBelowImage===undefined)$('textBelowImage').checked=false;$('phonePartner').value=s.phonePartner||'';$('censorMode').value=s.censorMode||'black';for(const id of ids)if(s[id]!==undefined){if($(id).type==='checkbox')$(id).checked=!!s[id];else $(id).value=s[id]}}
+function load(s){s={...s,quoteSpeech:s.quoteSpeech!==false,text:s.text==='John Doe says: Write your scene here.'?'':s.text,font:s.font==='SAMPBitmap'?'SAMP':s.font};$('textBackdrop').checked=!!s.textBackdrop;if(s.textBelowImage===undefined)$('textBelowImage').checked=false;$('phonePartner').value=s.phonePartner||'';$('censorMode').value=s.censorMode||'black';for(const id of ids)if(s[id]!==undefined){if($(id).type==='checkbox')$(id).checked=!!s[id];else $(id).value=s[id]}}
 function restoreLiteralQuotes(text){return text.replace(/\uE000/g,'"').replace(/\uE001/g,'“').replace(/\uE002/g,'”')}
 function rpFirstParts(text){
+ if(!$('quoteSpeech').checked)return null;
  const clean=text.replace(/^\[\d{1,2}:\d{2}(?::\d{2})?\]\s*/,'');
  // /do descriptions end with an author marker; quoted labels are literal.
  if(/\(\([^\r\n]*\)\)\s*\*?\s*$/.test(clean))return null;
@@ -34,6 +42,7 @@ function rpFirstParts(text){
  return {action:(parts.find(p=>p.action)?.text||'').trim().replace(/\*$/, '').trim(),speech:' '+parts.filter(p=>!p.action).map(p=>p.text).join(' '),parts};
 }
 function classify(text){
+ text=text.replace(/\{[0-9a-f]{6}\}/gi,'').replace(/[\u200B-\u200D\uFEFF]/g,'').replace(/\s+/g,' ').trim();
  if(/^Use F3 to activate the cursor\./i.test(text))return 'important';
  if(/^.+? bought your vehicle for \$[\d,]+(?:\.\d{2})?[.!]?\s*$|^You have paid a total of [\d.]+% tax on the transaction, amounting to:|^To cancel the sale, use \/abortsale\b|^Use \/vbreakin\b/i.test(text))return 'white';
  if(/^Your heart is pounding and your body is struggling to keep up\./i.test(text))return 'warning';
@@ -46,8 +55,8 @@ function classify(text){
  if(/^You found \$[\d,]+ in the cashbox[.!]?\s*$|^.+?:\s*Press Y to open store[.!]?\s*$/i.test(text))return 'white';
  if(/^(?:\([^\r\n)]*\)\s*)?Message from\b/i.test(text))return 'messageFrom';
  if(/^(?:\([^\r\n)]*\)\s*)?Message sent to\b/i.test(text))return 'messageSent';
- if(/^(?:You have picked up the call|Your call has been picked up)\.\s*$/i.test(text))return 'callPickup';
- if(/^The other party has hung up the call\.\s*$/i.test(text))return 'white';
+ if(/^(?:You have picked up the call|Your call has been picked up)[.!]?\s*$/i.test(text))return 'callPickup';
+ if(/^The other party has hung up the call[.!]?\s*$/i.test(text))return 'white';
  if(/^(?:\*{1,2}\s*)?\[(?:PRISON\s+PA\b[^\]]*|[^\]\r\n]*\bIntercom)\]\s*:?/i.test(text))return 'prisonPA';
  const openingAction=rpFirstParts(text);
  if(openingAction){const tailType=classify(openingAction.speech.trim());return ['speech','low','lower','phone','shout','whisper','carWhisper'].includes(tailType)?tailType:'speech';}
@@ -393,7 +402,7 @@ $('resetZoom').onclick=()=>{$('backgroundZoom').value=100;render();status('Backg
 
 // LAYER_ENGINE
 let layers=[],selectedLayerId=null,chatLayerId=null,imageLayerId=null,buildingLayers=false,layerCounter=0,pendingNewImage=false;
-const chatKeys=['textBelowImage','textBackdrop','censorMode','textAnchor','textOffset','wrapWidth','character','phonePartner','text','timestamps','font','size','spacing','outline','padding','bold',...Object.keys(colors).filter(k=>k!=='bg')];
+const chatKeys=['quoteSpeech','textBelowImage','textBackdrop','censorMode','textAnchor','textOffset','wrapWidth','character','phonePartner','text','timestamps','font','size','spacing','outline','padding','bold',...Object.keys(colors).filter(k=>k!=='bg')];
 function uid(){return 'layer-'+Date.now().toString(36)+'-'+(++layerCounter)}
 function selectedLayer(){return layers.find(l=>l.id===selectedLayerId)}
 function chatLayer(){return layers.find(l=>l.id===chatLayerId&&l.type==='chat')}
@@ -436,7 +445,7 @@ function removeLayer(id=selectedLayerId){
 function moveLayer(direction){syncLayers();const index=layers.findIndex(l=>l.id===selectedLayerId),target=index+direction;if(target<0||target>=layers.length)return;[layers[index],layers[target]]=[layers[target],layers[index]];updateLayerList();render()}
 let imageViewportHeight=0;
 function imageCropRect(layer){const c=layer.crop||{},iw=layer.img.width,ih=layer.img.height;const x=Math.max(0,Math.min(iw-1,Number(c.x)||0)),y=Math.max(0,Math.min(ih-1,Number(c.y)||0));return {x,y,width:Math.max(1,Math.min(iw-x,Number(c.width)||iw)),height:Math.max(1,Math.min(ih-y,Number(c.height)||ih))}}
-function imageBounds(layer,w=canvas.width,h=imageViewportHeight||canvas.height){const crop=imageCropRect(layer),scale=Math.max(w/crop.width,h/crop.height)*(layer.zoom||100)/100;const width=crop.width*scale,height=crop.height*scale;return {x:(w-width)/2+(layer.x||0),y:(h-height)/2+(layer.y||0),width,height}}
+function imageBounds(layer,w=canvas.width,h=imageViewportHeight||canvas.height){const crop=imageCropRect(layer),scale=(layer.crop?Math.min(w/crop.width,h/crop.height):Math.max(w/crop.width,h/crop.height))*(layer.zoom||100)/100;const width=crop.width*scale,height=crop.height*scale;return {x:(w-width)/2+(layer.x||0),y:(h-height)/2+(layer.y||0),width,height}}
 function imageEffectValues(layer){const e=layer.effects||{};return Object.fromEntries(['grayscale','negative','vignette'].map(k=>[k,Math.max(0,Math.min(100,Number(e[k])||0))]))}
 function syncImageEffectControl(layer=selectedLayer()){const amount=layer?.type==='image'?imageEffectValues(layer)[$('imageEffect').value]:0;$('imageEffectStrength').value=amount;$('imageEffectOutput').textContent=amount+'%'}
 function imageEffectSource(layer){
@@ -461,7 +470,7 @@ function render(){
  if(buildingLayers)return;syncLayers();buildingLayers=true;
  const original=state(),originalPos=pos,originalHidden=hidden,originalImage=image,originalImageData=imageData;
  let w=Math.max(80,Math.min(6000,+$('width').value||1100)),h=+$('height').value;
- if(!h){if(originalImage)h=Math.round(originalImage.height*w/originalImage.width);else{renderSingle();h=canvas.height}}
+ if(!h){if(originalImage){const activeImage=imageLayer(),crop=activeImage?.img?imageCropRect(activeImage):{width:originalImage.width,height:originalImage.height};h=Math.round(crop.height*w/crop.width);}else{renderSingle();h=canvas.height}}
  h=Math.max(80,Math.min(6000,h));
  imageViewportHeight=h;let panelHeight=0;
  let selectedRows=[];
@@ -486,7 +495,7 @@ function render(){
  $('count').textContent=(chatLayer()?.settings.text.split(/\r?\n/).length||0)+' lines · '+layers.length+' layers';$('dimensions').textContent=w+' × '+canvas.height+' px';$('sizeout').textContent=$('size').value+' px';$('wrapOutput').textContent=$('wrapWidth').value+'%';$('empty').hidden=sceneHasContent();canvas.style.display=sceneHasContent()?'block':'none';
  buildingLayers=false;saveDraft();updateChatOutline();queueJPEGPreview();
 }
-function saveDraft(){clearTimeout(draftTimer);draftTimer=setTimeout(()=>{try{localStorage.setItem('chatlog-studio',JSON.stringify(serializeLayers(false)))}catch{}},400)}
+function saveDraft(){clearTimeout(draftTimer);draftTimer=setTimeout(()=>{const project=serializeLayers(true);try{localStorage.setItem('chatlog-studio',JSON.stringify(serializeLayers(false)))}catch{}writeImageDraft(project).catch(()=>status('Text draft saved. Image autosave unavailable; use Save Project to keep your images.'));},600)}
 function decodeImage(data){return new Promise((resolve,reject)=>{if(typeof data!=='string'||!/^data:image\//.test(data))return reject(Error('Invalid image data'));const img=new Image();img.onload=()=>img.width<=6000&&img.height<=6000?resolve(img):reject(Error('Use images up to 6000 × 6000 pixels.'));img.onerror=()=>reject(Error('Could not read image.'));img.src=data})}
 async function importScreenshot(file){
  if(!file||!file.type.startsWith('image/'))return status('Choose an image file.');
@@ -538,7 +547,7 @@ canvas.onpointermove=e=>{if(!drag)return;drag.dx=(e.clientX-drag.x)*drag.s;drag.
 function finishLayerDrag(){if(!drag)return;const layer=layers.find(l=>l.id===drag.id);if(layer){if(layer.type==='image'){$('backgroundX').value=Math.round(drag.px+(drag.dx||0));$('backgroundY').value=Math.round(drag.py+(drag.dy||0))}else pos={x:Math.round(drag.px+(drag.dx||0)),y:Math.round(drag.py+(drag.dy||0))};}drag=null;render();canvas.style.opacity='1';$('backgroundDragLayer').hidden=true;$('chatDragOutline').style.transform='none';updateChatOutline();}
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=finishLayerDrag;
 function handleLayerWheel(e){if(document.activeElement!==$('stage')||!e.deltaY)return;const layer=selectedLayer();if(layer?.type!=='image')return;e.preventDefault();$('backgroundZoom').value=Math.max(10,Math.min(500,Math.round((+$('backgroundZoom').value||100)*Math.exp(-Math.max(-100,Math.min(100,e.deltaY))*.0015))));scheduleRender();}
-(async()=>{try{const saved=JSON.parse(localStorage.getItem('chatlog-studio'));if(saved?.version===2){await openLayerProject(saved);status('Draft restored. Re-add image layers from files, or open a saved project.');return}if(saved)load(saved);else $('text').value='';}catch{$('text').value=''}
+(async()=>{try{let saved;try{saved=await readImageDraft()}catch{}if(!saved)saved=JSON.parse(localStorage.getItem('chatlog-studio'));if(saved?.version===2){await openLayerProject(saved);status(saved.layers?.some(l=>l.type==='image'&&l.data)?'Draft restored with images.':'Text draft restored.');return}if(saved)load(saved);else $('text').value='';}catch{$('text').value=''}
  const initial={id:uid(),type:'chat',name:'Chat 1',visible:true,opacity:100,settings:chatSettings(),pos:null,hidden:[]};layers=[initial];chatLayerId=initial.id;selectLayer(initial.id,false);exportUI();})();
 
 $('text').addEventListener('pointerdown',()=>{
@@ -583,7 +592,7 @@ $('cropPreview').onpointerup=$('cropPreview').onpointercancel=()=>{cropDragStart
 for(const id of ['cropLeft','cropTop','cropWidth','cropHeight'])$(id).onchange=()=>{cropSelection=imageCropRect({img:cropEditingLayer.img,crop:{x:+$('cropLeft').value,y:+$('cropTop').value,width:+$('cropWidth').value,height:+$('cropHeight').value}});updateCropPreview()};
 $('cropSelectAll').onclick=()=>{cropSelection={x:0,y:0,width:cropEditingLayer.img.width,height:cropEditingLayer.img.height};updateCropPreview()};
 $('cropCancel').onclick=()=>$('cropDialog').close();
-$('cropApply').onclick=()=>{if(cropEditingLayer&&layers.includes(cropEditingLayer)){cropEditingLayer.crop={...cropSelection};render();status('Image crop applied. Canvas dimensions unchanged.');}$('cropDialog').close()};
+$('cropApply').onclick=()=>{if(cropEditingLayer&&layers.includes(cropEditingLayer)){cropEditingLayer.crop={...cropSelection};cropEditingLayer.x=0;cropEditingLayer.y=0;cropEditingLayer.zoom=100;if(imageLayerId===cropEditingLayer.id){$('backgroundX').value=0;$('backgroundY').value=0;$('backgroundZoom').value=100;}render();status('Image crop applied. Canvas dimensions unchanged.');}$('cropDialog').close()};
 $('cropDialog').addEventListener('close',()=>{cropEditingLayer=null;cropDragStart=null});
 
 $('imageEffect').onchange=()=>syncImageEffectControl();
@@ -597,21 +606,30 @@ try{const saved=JSON.parse(localStorage.getItem(CHAT_HISTORY_KEY)||'null');
  if(Array.isArray(saved))chatHistory=saved.filter(e=>typeof e.text==='string');
  else{const old=JSON.parse(localStorage.getItem('filthlines-export-history-v1')||'[]');for(const entry of old)for(const chat of entry.chats||[])if(chat.settings?.text?.trim()&&!chatHistory.some(e=>e.text===chat.settings.text))chatHistory.push({id:uid(),text:chat.settings.text,createdAt:entry.createdAt});}
 }catch{}
-function captureChatHistory(){syncLayers();return JSON.parse(JSON.stringify({chats:layers.filter(l=>l.type==='chat').map(l=>({settings:{text:l.settings.text}}))}))}
-function rememberChatText(text){
- if(!text.trim())return true;
- const existing=chatHistory.find(e=>e.text===text),entry={id:existing?.id||uid(),text,settings:{...chatSettings(),text},createdAt:new Date().toISOString()};
- const next=[entry,...chatHistory.filter(e=>e.text!==text)];
- try{localStorage.setItem(CHAT_HISTORY_KEY,JSON.stringify(next));chatHistory=next;renderChatHistory();return true}catch{return false}
+const CHAT_HISTORY_LIMIT=80,CHAT_HISTORY_BUDGET=2500000;
+function captureChatHistory(){syncLayers();return JSON.parse(JSON.stringify({chats:layers.filter(l=>l.type==='chat').map(l=>({settings:{...l.settings},hidden:[...(l.hidden||[])],width:+$('width').value||800}))}))}
+function persistChatHistory(next){
+ next=next.slice(0,CHAT_HISTORY_LIMIT);
+ while(next.length>1&&JSON.stringify(next).length>CHAT_HISTORY_BUDGET)next.pop();
+ while(next.length){try{localStorage.setItem(CHAT_HISTORY_KEY,JSON.stringify(next));chatHistory=next;chatThumbnailCache.clear();renderChatHistory();return true}catch{if(next.length===1)return false;next.pop();}}
+ try{localStorage.setItem(CHAT_HISTORY_KEY,'[]');chatHistory=[];chatThumbnailCache.clear();renderChatHistory();return true}catch{return false}
 }
-function saveChatHistory(snapshot){let saved=true;for(const chat of snapshot.chats)if(!rememberChatText(chat.settings.text))saved=false;return saved}
+function rememberChatText(text,metadata={}){
+ if(!text.trim())return true;
+ const settings={...(metadata.settings||chatSettings()),text},width=metadata.width||+$('width').value||800,filters=metadata.hidden||[...hidden];
+ const existing=chatHistory.find(e=>e.text===text&&JSON.stringify(e.settings)===JSON.stringify(settings)&&e.width===width&&JSON.stringify(e.hidden||[])===JSON.stringify(filters));
+ const entry={id:existing?.id||uid(),text,settings,width,hidden:[...filters],createdAt:existing?.createdAt||new Date().toISOString()};
+ return persistChatHistory([entry,...chatHistory.filter(e=>e.id!==entry.id)]);
+}
+function saveChatHistory(snapshot){let saved=true;for(const chat of snapshot.chats)if(!rememberChatText(chat.settings.text,chat))saved=false;return saved}
+
 const chatThumbnailCache=new Map();
 function chatHistoryThumbnail(entry){
  const saved=state(),oldFont=ctx.font;
  try{
-  load({...saved,...entry.settings,text:entry.text});
-  const size=textSize(),gap=lineGap(),pad=Math.max(0,+$('padding').value||0),w=Math.max(80,Math.min(1600,+$('width').value||800)),wrap=Math.max(10,Math.min(100,+$('wrapWidth').value||100));
-  let redacting=false;const lines=entry.text.split(/\r?\n/).map(text=>{const line=parse(text);line.redactStart=redacting;if((text.match(/÷/g)||[]).length%2)redacting=!redacting;return line});
+  load({...saved,...entry.settings,text:entry.text});if(entry.width)$('width').value=entry.width;
+  const size=textSize(),gap=lineGap(),pad=Math.max(0,+$('padding').value||0),w=Math.max(80,Math.min(6000,+$('width').value||800)),wrap=Math.max(10,Math.min(100,+$('wrapWidth').value||100));
+  let redacting=false;const lines=entry.text.split(/\r?\n/).map(text=>{const line=parse(text);line.redactStart=redacting;if((text.match(/÷/g)||[]).length%2)redacting=!redacting;return line}).filter(line=>!(entry.hidden||[]).includes(line.type));
   const rows=layout(lines,Math.max(1,(w-2*pad)*wrap/100)),height=Math.max(20,Math.ceil(rows.length*(size+gap)+8));
   const out=document.createElement('canvas');out.width=w;out.height=Math.min(12000,height);const c=out.getContext('2d');c.font=font();c.textBaseline='top';c.lineJoin='round';c.lineWidth=outlineWidth();c.strokeStyle='#000';
   rows.forEach((row,i)=>row.forEach(seg=>paintChatSegment(c,seg,4+seg.x,4+i*(size+gap),size)));
@@ -622,16 +640,18 @@ function chatHistoryThumbnail(entry){
  }finally{load(saved);ctx.font=oldFont;}
 }
 function renderChatHistory(){
- const list=$('recentChatCards');list.replaceChildren();
+ const list=$('recentChatCards'),scroll=list.parentElement.scrollTop;list.replaceChildren();
  if(!chatHistory.length){const p=document.createElement('p');p.textContent='Your recent chatlogs will appear here.';list.append(p);return;}
  for(const entry of chatHistory){const button=document.createElement('button');button.type='button';button.className='chat-history-card';button.setAttribute('aria-label','Restore chatlog: '+entry.text.slice(0,80));
  const image=document.createElement('img');image.alt=entry.text;image.loading='lazy';
- const key=entry.id+JSON.stringify(entry.settings||{});if(!chatThumbnailCache.has(key)){try{chatThumbnailCache.set(key,chatHistoryThumbnail(entry))}catch{chatThumbnailCache.set(key,'')}}
+ const key=JSON.stringify([entry.id,entry.settings,entry.width,entry.hidden]);if(!chatThumbnailCache.has(key)){try{chatThumbnailCache.set(key,chatHistoryThumbnail(entry))}catch{chatThumbnailCache.set(key,'')}}
  if(chatThumbnailCache.get(key)){image.src=chatThumbnailCache.get(key);button.append(image)}else{const text=document.createElement('span');text.textContent=entry.text;button.append(text)}
- const date=document.createElement('small');date.textContent=new Date(entry.createdAt).toLocaleString();button.append(date);button.onclick=()=>restoreRecentChat(entry);list.append(button);
+ const date=document.createElement('small');date.textContent=new Date(entry.createdAt).toLocaleString();button.append(date);button.onpointerdown=e=>{if(e.button===0)e.preventDefault()};button.onclick=()=>restoreRecentChat(entry);
+ const card=document.createElement('div');card.className='chat-history-item';const remove=document.createElement('button');remove.type='button';remove.className='history-delete';remove.textContent='Delete';remove.setAttribute('aria-label','Delete saved chatlog');remove.onpointerdown=e=>e.preventDefault();remove.onclick=()=>persistChatHistory(chatHistory.filter(item=>item.id!==entry.id));card.append(button,remove);list.append(card);
  }
+ list.parentElement.scrollTop=scroll;
 }
-$('text').addEventListener('blur',()=>{if(selectedLayer()?.type==='chat'&&!rememberChatText($('text').value))status('Could not save recent text: browser storage is unavailable.');});
+$('text').addEventListener('blur',e=>{if(e.relatedTarget?.closest('#recentChatRail'))return;if(selectedLayer()?.type==='chat'&&!rememberChatText($('text').value))status('Could not save recent text: browser storage is unavailable.');});
 function restoreRecentChat(entry){
  const text=entry.text;
  if(!rememberChatText($('text').value)){status('Could not back up the current text. Browser storage is unavailable.');return;}
