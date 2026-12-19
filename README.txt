@@ -1,1 +1,1 @@
-Replace app.js, index.html and style.css then Ctrl+Shift+R. Reliability update: stable history clicks, original per-layer thumbnail formatting, delete history buttons and bounded history, full crop fit, Quotes mark RP speech toggle, full image-bearing browser drafts, and more tolerant message matching.
+Replace app.js and index.html then Ctrl+Shift+R. Radio RP after a channel prefix now renders purple: ** [S: 1 | CH: 38512] * Name action. The channel prefix stays yellow. Inline *action* inside radio speech works too.

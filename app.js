@@ -213,6 +213,16 @@ function styledSegments(line,color){
  out.push({text:restoreLiteralQuotes(body.slice(last)),color:$('white').value});return out;
 }
 function inlineActionSegments(line,color){
+ if(line.type==='radio'||line.type==='radioDark'){
+  const match=line.text.match(/^((?:\[\d{1,2}:\d{2}(?::\d{2})?\]\s*)?(?:\*\*\s*\[S:\s*\d+\s*\|\s*CH:[^\]\r\n]*\]|\[(?:radio(?:\s*[-:]?\s*(?:dark|low|light))?|r)\](?:\s*\[(?:dark|low)\])?)\s*)([\s\S]*)$/i);
+  if(match){
+   const prefix=segments(match[1],color),body=match[2];
+   // A leading /me marker after the channel prefix makes the whole body RP.
+   if(/^\*(?!\*)/.test(body))return [...prefix,...segments(body,$('action').value)];
+   return [...prefix,...inlineActionSegments({...line,type:'speech',text:body},color)];
+  }
+ }
+
  if(line.type==='alert'){
   const marker=line.text.match(/^(\[\d{1,2}:\d{2}(?::\d{2})?\]\s*)?(\[!\])/);
   if(marker){const out=[];if(marker[1])out.push({text:marker[1],color:$('white').value});out.push({text:marker[2],color:$('alert').value});out.push(...inlineActionSegments({...line,type:'speech',text:line.text.slice(marker[0].length)},$('white').value));return out;}
